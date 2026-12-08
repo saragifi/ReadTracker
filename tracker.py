@@ -1,4 +1,9 @@
 import requests
+import json
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+LIBRARY_PATH = BASE_DIR / "data" / "library.json"
 
 
 #book si aspetta un dizionario (chiave: valore) e restituisce un dizionario
@@ -38,7 +43,7 @@ def print_book_summary(info: dict) -> None:
     print(f"Authors:    {format_list(info.get('authors', []), 'Unknown')}")
     print(f"First Year: {info.get('first_publish_year') or 'N/A'}")
     if info.get('pages_median'):
-        print(f"Pages (med):       {info['pages_med']}")
+        print(f"Pages (med):       {info['pages_median']}")
     print(f"Languages:  {format_list(info.get('languages', []))}")
     if info.get("subjects_sample"):
         print(f"Subjects:       {info['subjects_sample']}")
@@ -46,6 +51,22 @@ def print_book_summary(info: dict) -> None:
         print(f"Link:       {info['openlibrary_url']}")
     if info.get("cover_url"):
         print(f"Cover:      {info['cover_url']}")
+        
+def load_library(path: Path = LIBRARY_PATH) -> list[dict]:
+    if not path.exists():
+        return []
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def save_library(books: list[dict], path: Path = LIBRARY_PATH) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(books, f, indent=2, ensure_ascii=False)
 
 
 def main() -> None:
@@ -60,6 +81,7 @@ def main() -> None:
             params={"q": search_title, "limit": 1},
             timeout=10,
         )
+        #solleva eccezione
         response.raise_for_status()
     except requests.RequestException as e:
         print(f"Network error: {e}")
@@ -72,6 +94,31 @@ def main() -> None:
 
     book_info = extract_book_info(docs[0])
     print_book_summary(book_info)
+    
+    #aggiungere libro
+    add_book = input("Do you want to add this book to your libraries? (y/n)")
+    if add_book in ["si", "sì", "yes", "y"]:
+        print("In what library (1/2/3)")
+        print("1) to_read\n2) reading\n3) finished")
+        status_choice = input("Choose (1/2/3): ").strip()
+
+        # Mappiamo il numero allo stato
+        status_map = {"1": "to_read", "2": "reading", "3": "finished"}
+        status = status_map.get(status_choice, "to_read")
+        
+        book_info["status"] = status
+        book_info["start_date"] = None
+        book_info["end_date"] = None
+        
+        library = load_library()
+        library.append(book_info)
+        save_library(library)
+        print(f"Book added in '{status}'!")
+    else:
+        print("Book not added")
+    
+
+
 
 
 if __name__ == "__main__":
